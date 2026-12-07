@@ -1,0 +1,41 @@
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.CandlrDemo=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  const DAY=86400000,types={birthday:'生日',anniversary:'纪念日',custom:'自定义日期'},relations=['朋友','家人','同事','其他'];
+  const pad=value=>String(value).padStart(2,'0');
+  const iso=date=>date.year+'-'+pad(date.month)+'-'+pad(date.day);
+  function today(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(type=>parts.find(part=>part.type===type).value).join('-');}
+  const daysInMonth=(year,month)=>new Date(Date.UTC(year,month,0)).getUTCDate();
+  function parseDate(value){const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));if(!match)return null;const date={year:Number(match[1]),month:Number(match[2]),day:Number(match[3])};return date.year>=1800&&date.year<=9999&&date.month>=1&&date.month<=12&&date.day>=1&&date.day<=daysInMonth(date.year,date.month)?date:null;}
+  function ordinal(value){const date=typeof value==='string'?parseDate(value):value;if(!date)throw new Error('请选择有效的演示日期。');return Math.floor(Date.UTC(date.year,date.month-1,date.day)/DAY);}
+  function addDays(value,days){const date=new Date((ordinal(value)+days)*DAY);return iso({year:date.getUTCFullYear(),month:date.getUTCMonth()+1,day:date.getUTCDate()});}
+  function newId(){return globalThis.crypto?.randomUUID?globalThis.crypto.randomUUID():'event-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);}
+  function normalizeEvent(input){
+    const name=typeof input.name==='string'?input.name.trim().slice(0,60):'';
+    if(!name)throw new Error('请填写姓名或昵称。');
+    const type=Object.hasOwn(types,input.type)?input.type:'birthday';
+    const month=Number(input.month),day=Number(input.day);
+    const year=input.year===null||input.year===undefined||String(input.year).trim()===''?null:Number(input.year);
+    if(!Number.isInteger(month)||month<1||month>12||!Number.isInteger(day)||day<1||day>daysInMonth(2000,month))throw new Error('请选择有效的月份和日期。');
+    if(year!==null&&(!Number.isInteger(year)||year<1900||year>2200))throw new Error('年份应在 1900 至 2200 之间，也可以留空。');
+    if(year!==null&&day>daysInMonth(year,month))throw new Error('所填年份没有这个日期，请核对年份或月日。');
+    const label=type==='custom'?(typeof input.label==='string'?input.label.trim().slice(0,40):''):types[type];
+    if(!label)throw new Error('请填写自定义日期名称。');
+    const id=typeof input.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(input.id)?input.id:newId();
+    return {id,name,relation:relations.includes(input.relation)?input.relation:'朋友',type,label,month,day,year,notes:typeof input.notes==='string'?input.notes.trim().slice(0,500):'',reminder:Boolean(input.reminder),leadDays:[0,1,3,7].includes(Number(input.leadDays))?Number(input.leadDays):7,isExample:Boolean(input.isExample)};
+  }
+  function occurrenceInYear(event,year){if(event.year!==null&&year<event.year)return null;return iso({year,month:event.month,day:Math.min(event.day,daysInMonth(year,event.month))});}
+  function nextOccurrence(event,reference){const date=parseDate(reference);if(!date)throw new Error('请选择有效的演示日期。');let year=Math.max(date.year,event.year??date.year),next=occurrenceInYear(event,year);if(ordinal(next)<ordinal(reference))next=occurrenceInYear(event,++year);return {event,date:next,days:ordinal(next)-ordinal(reference),years:event.year===null?null:year-event.year};}
+  function upcoming(events,reference,{type='all',query='',range=366}={}){const needle=String(query).trim().toLowerCase();return events.map(event=>nextOccurrence(event,reference)).filter(item=>(type==='all'||item.event.type===type)&&item.days<=Number(range)&&(!needle||[item.event.name,item.event.relation,item.event.label,item.event.notes].some(value=>value.toLowerCase().includes(needle)))).sort((a,b)=>a.days-b.days||a.event.name.localeCompare(b.event.name,'zh-CN')||a.event.id.localeCompare(b.event.id));}
+  function groups(events,query=''){const grouped=new Map(),needle=String(query).trim().toLowerCase();for(const event of events){const key=event.name+String.fromCharCode(0)+event.relation;if(!grouped.has(key))grouped.set(key,{name:event.name,relation:event.relation,events:[]});grouped.get(key).events.push(event);}return [...grouped.values()].filter(group=>!needle||group.name.toLowerCase().includes(needle)||group.relation.includes(needle)).sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));}
+  function stats(events,reference){return {contacts:groups(events).length,events:events.length,upcoming:upcoming(events,reference,{range:30}).length,today:upcoming(events,reference,{range:0}).length};}
+  function countdown(item){return item.days<0?'已过去 '+Math.abs(item.days)+' 天':item.days===0?'就是今天':item.days===1?'还有 1 天':'还有 '+item.days+' 天';}
+  function milestone(item){if(item.years===null)return '';return item.event.type==='birthday'?item.years+' 岁':item.years+' 周年';}
+  function formattedDate(value){const date=parseDate(value);return date?date.year+'年'+date.month+'月'+date.day+'日':value;}
+  function reminderText(item,reference){return ['页面内提醒预览','演示日期：'+formattedDate(reference),'',item.event.name+'的'+item.event.label+'在'+formattedDate(item.date)+'。',countdown(item)+(milestone(item)?' · '+milestone(item):''),item.event.notes?'备注：'+item.event.notes:''].filter((line,index)=>line||index===2).join('\n');}
+  function samples(reference){const definitions=[['示例小周','朋友','birthday',0,1996,'生日'],['示例小林','家人','birthday',3,1991,'生日'],['示例小叶','同事','birthday',12,null,'生日'],['示例小周','朋友','anniversary',20,2020,'纪念日'],['示例家人 A','家人','birthday',45,1965,'生日'],['示例朋友 A','朋友','anniversary',8,2023,'纪念日'],['示例朋友 A','朋友','custom',60,null,'相识纪念日'],['示例朋友 B','朋友','birthday',90,2000,'生日']];return definitions.map(([name,relation,type,offset,year,label],index)=>{const date=parseDate(addDays(reference,offset));if(year!==null)while(date.day>daysInMonth(year,date.month))year--;return normalizeEvent({id:'example-'+(index+1),name,relation,type,label,month:date.month,day:date.day,year,notes:'用于互动演示的虚构联系人，可修改或删除。',reminder:true,leadDays:7,isExample:true});});}
+  function csv(items){const headers=['is_demo','name','relation','event_type','month','day','origin_year','next_date','days_until','milestone','page_reminder','lead_days','notes'];const rows=items.map(item=>[true,item.event.name,item.event.relation,item.event.label,item.event.month,item.event.day,item.event.year??'',item.date,item.days,milestone(item),item.event.reminder,item.event.leadDays,item.event.notes]);const escape=value=>{let text=String(value);if(/^[=+@\-\t\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};return '\ufeff'+[headers,...rows].map(row=>row.map(escape).join(',')).join('\r\n')+'\r\n';}
+  function icalEscape(value){const slash=String.fromCharCode(92);return String(value).split(slash).join(slash+slash).replace(/\r?\n/g,slash+'n').replace(/,/g,slash+',').replace(/;/g,slash+';');}
+  function foldLine(line){const encoder=new TextEncoder(),segments=[];let current='',bytes=0;for(const char of line){const length=encoder.encode(char).length;if(bytes+length>75){segments.push(current);current=' ';bytes=1;}current+=char;bytes+=length;}segments.push(current);return segments.join('\r\n');}
+  function ics(items){const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z'),lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//hantongqing//Candlr Demo//ZH','CALSCALE:GREGORIAN','METHOD:PUBLISH'];for(const item of items){const start=item.date.replace(/-/g,''),end=addDays(item.date,1).replace(/-/g,'');lines.push('BEGIN:VEVENT','UID:'+item.event.id+'-'+start+'@candlr-demo','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+start,'DTEND;VALUE=DATE:'+end,'SUMMARY:'+icalEscape(item.event.name+'的'+item.event.label),'DESCRIPTION:'+icalEscape('Candlr 页面内演示。'+(milestone(item)?milestone(item)+'。':'')+item.event.notes),'TRANSP:TRANSPARENT','END:VEVENT');}lines.push('END:VCALENDAR');return lines.map(foldLine).join('\r\n')+'\r\n';}
+  return {types,relations,today,parseDate,daysInMonth,iso,ordinal,addDays,newId,normalizeEvent,occurrenceInYear,nextOccurrence,upcoming,groups,stats,countdown,milestone,formattedDate,reminderText,samples,csv,ics};
+});

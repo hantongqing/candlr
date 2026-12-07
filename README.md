@@ -1,3 +1,13 @@
+## 生日与纪念日互动演示
+
+**[打开免费 Candlr Demo](https://hantongqing.github.io/candlr/)**
+
+本仓库新增由 hantongqing 制作的纯前端演示：添加生日和纪念日、查看月历与倒计时、预览页面内提醒，并导出 JSON、CSV 和日历文件。初始联系人均为虚构，自行添加的信息仅保存在当前浏览器。演示不连接通知服务或模型接口。
+
+[查看演示源码与说明](docs/DEMO.md)。原 Candlr 代码和 GPL-3.0 许可证完整保留。
+
+---
+
 <div align="center">
   <img src="frontend/public/branding/symbol-v2.png" alt="Candlr Logo" width="120" />
   <h1>Candlr</h1>
